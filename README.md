@@ -131,6 +131,17 @@ Each chunk is searchable two ways: an **HNSW vector index** for meaning ("where 
 
 <sub>Measured locally before embedding.</sub>
 
+### Re-indexing only what changed
+
+Embedding is the slow step, and between two commits most code is untouched. So when a repository is indexed again, every new chunk whose text (file path, symbol and code) is exactly the same as a stored chunk keeps that chunk's vector. The vector is copied inside Postgres (`INSERT ... SELECT`), so it never travels back to Python. Only new and edited code goes to the embedding model. Code that only moved keeps its vector and gets its new line numbers.
+
+Vectors are reused only if the embedding model is the same, since vectors from two models can't be compared. The model is recorded with each index.
+
+| `pallets/markupsafe`, 132 chunks | Embedded | Time |
+|---|---|---|
+| Full index | 132 | 53.0 s |
+| Re-index with no changes | 0 (132 reused) | 2.1 s |
+
 ### Embedding providers
 
 | | Ollama (default) | Voyage AI |

@@ -3,8 +3,14 @@
 Progress is written to the repos row after each stage so the dashboard can show it live.
 The new chunks replace the old ones in a single transaction, so search never sees a
 half-indexed repository.
+
+Re-indexing is incremental. Embedding is the slow step, and most code doesn't change
+between two commits, so a chunk whose text (path, symbol and code) is exactly the same as
+one already stored keeps its old vector, copied inside the database. Only new and edited
+code is embedded. Vectors are reused only when the embedding model is the same.
 """
 
+import hashlib
 import logging
 import tempfile
 import time
@@ -12,7 +18,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import delete, insert
+from sqlalchemy import delete, insert, select, text
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -34,6 +40,18 @@ PROGRESS_PARSED = 25
 # Errors whose message is safe and useful to show in the dashboard.
 USER_FACING_ERRORS = (CloneError, EmbeddingError, TooManyFilesError)
 
+# A reused chunk gets the old row's vector without it ever travelling to Python and back.
+_COPY_WITH_OLD_VECTOR = text(
+    """
+    INSERT INTO chunks (repo_id, commit_sha, path, language, kind, symbol,
+                        start_line, end_line, content, embedding)
+    SELECT :repo_id, :commit_sha, :path, :language, :kind, :symbol,
+           :start_line, :end_line, :content, old.embedding
+    FROM chunks AS old
+    WHERE old.id = :old_id
+    """
+)
+
 
 def index_repository(
     repo_id: int,
@@ -50,6 +68,7 @@ def index_repository(
             log.warning("Repo %s was deleted before indexing started", repo_id)
             return
         full_name, branch = repo.full_name, repo.default_branch
+        previous_model = repo.embedding_model
 
     def update(**fields: object) -> None:
         with session_factory() as db:
@@ -90,41 +109,57 @@ def index_repository(
             file_count=file_count,
             chunk_count=len(chunks),
         )
-        texts = [_embedding_text(c) for c in chunks]
-        vectors: list[list[float]] = []
+        stored, newest_old_id = _stored_chunks(session_factory, repo_id)
+        if previous_model != embedder.model_name:
+            stored = {}  # vectors from another model can't be compared with new ones
+        texts = [_embedding_text(c.path, c.symbol, c.content) for c in chunks]
+        reused = {i: stored[_key(t)] for i, t in enumerate(texts) if _key(t) in stored}
+        to_embed = [i for i in range(len(chunks)) if i not in reused]
+        log.info("%s: reusing %d of %d chunk vectors", full_name, len(reused), len(chunks))
+
+        vectors: dict[int, list[float]] = {}
         tokens = 0
-        for start, batch in iter_batches(texts, embedder.batch_items, embedder.batch_chars):
+        new_texts = [texts[i] for i in to_embed]
+        for start, batch in iter_batches(new_texts, embedder.batch_items, embedder.batch_chars):
             result = embedder.embed_documents(batch)
-            vectors.extend(result.vectors)
+            for offset, vector in enumerate(result.vectors):
+                vectors[to_embed[start + offset]] = vector
             tokens += result.tokens
             done = start + len(batch)
             update(
                 # Capped at 99: 100 means "stored and searchable", which happens below.
-                progress=min(99, PROGRESS_PARSED + (100 - PROGRESS_PARSED) * done // len(texts)),
+                progress=min(
+                    99, PROGRESS_PARSED + (100 - PROGRESS_PARSED) * done // len(new_texts)
+                ),
                 embedding_tokens=tokens,
             )
 
+        def row(chunk: CodeChunk) -> dict[str, object]:
+            return {
+                "repo_id": repo_id,
+                "commit_sha": cloned.sha,
+                "path": chunk.path,
+                "language": chunk.language,
+                "kind": chunk.kind,
+                "symbol": chunk.symbol,
+                "start_line": chunk.start_line,  # updated even when the code only moved
+                "end_line": chunk.end_line,
+                "content": chunk.content,
+            }
+
         with session_factory() as db:
-            db.execute(delete(Chunk).where(Chunk.repo_id == repo_id))
-            if chunks:
+            if vectors:
                 db.execute(
-                    insert(Chunk),
-                    [
-                        {
-                            "repo_id": repo_id,
-                            "commit_sha": cloned.sha,
-                            "path": c.path,
-                            "language": c.language,
-                            "kind": c.kind,
-                            "symbol": c.symbol,
-                            "start_line": c.start_line,
-                            "end_line": c.end_line,
-                            "content": c.content,
-                            "embedding": vector,
-                        }
-                        for c, vector in zip(chunks, vectors, strict=True)
-                    ],
+                    insert(Chunk), [row(chunks[i]) | {"embedding": v} for i, v in vectors.items()]
                 )
+            if reused:
+                db.execute(
+                    _COPY_WITH_OLD_VECTOR,
+                    [row(chunks[i]) | {"old_id": old_id} for i, old_id in reused.items()],
+                )
+            if newest_old_id is not None:
+                # New rows get higher ids, so this removes exactly the previous index.
+                db.execute(delete(Chunk).where(Chunk.repo_id == repo_id, Chunk.id <= newest_old_id))
             repo = db.get(Repo, repo_id)
             if repo is None:  # deleted while we were indexing; drop the work
                 db.rollback()
@@ -134,6 +169,8 @@ def index_repository(
             repo.last_indexed_sha = cloned.sha
             repo.indexed_at = datetime.now(UTC)
             repo.embedding_tokens = tokens
+            repo.embedding_model = embedder.model_name
+            repo.chunks_reused = len(reused)
             db.commit()
         log.info("%s indexed in %.1fs", full_name, time.monotonic() - started)
 
@@ -143,12 +180,34 @@ def index_repository(
         raise
 
 
-def _embedding_text(chunk: CodeChunk) -> str:
+def _stored_chunks(
+    session_factory: SessionFactory, repo_id: int
+) -> tuple[dict[str, int], int | None]:
+    """The repo's stored chunk ids by the hash of their text, and the newest id."""
+    by_key: dict[str, int] = {}
+    newest: int | None = None
+    with session_factory() as db:
+        rows = db.execute(
+            select(Chunk.id, Chunk.path, Chunk.symbol, Chunk.content).where(
+                Chunk.repo_id == repo_id
+            )
+        )
+        for chunk_id, path, symbol, content in rows:
+            by_key.setdefault(_key(_embedding_text(path, symbol, content)), chunk_id)
+            newest = chunk_id if newest is None else max(newest, chunk_id)
+    return by_key, newest
+
+
+def _key(embedding_text: str) -> str:
+    return hashlib.sha256(embedding_text.encode()).hexdigest()
+
+
+def _embedding_text(path: str, symbol: str | None, content: str) -> str:
     # The path and symbol carry meaning the code alone may not, e.g. "billing/retry.py".
-    header = f"File: {chunk.path}"
-    if chunk.symbol:
-        header += f"\nSymbol: {chunk.symbol}"
-    return f"{header}\n\n{chunk.content}"
+    header = f"File: {path}"
+    if symbol:
+        header += f"\nSymbol: {symbol}"
+    return f"{header}\n\n{content}"
 
 
 def _user_message(exc: Exception) -> str:

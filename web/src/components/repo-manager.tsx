@@ -260,6 +260,9 @@ function RepoRow({ repo, onChange }: { repo: Repo; onChange: () => Promise<void>
         <dl className="flex flex-wrap gap-x-6 gap-y-1 font-mono text-xs text-muted tabular-nums">
           <Stat label="files" value={repo.file_count.toLocaleString()} />
           <Stat label="chunks" value={repo.chunk_count.toLocaleString()} />
+          {repo.chunks_reused > 0 && (
+            <Stat label="unchanged, reused" value={repo.chunks_reused.toLocaleString()} />
+          )}
           {repo.embedding_tokens > 0 && (
             <Stat label="tokens" value={repo.embedding_tokens.toLocaleString()} />
           )}

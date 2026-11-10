@@ -31,6 +31,7 @@ class RepoOut(BaseModel):
     error: str | None
     file_count: int
     chunk_count: int
+    chunks_reused: int  # kept from the last index instead of embedded again
     embedding_tokens: int
     last_indexed_sha: str | None
     indexing_started_at: datetime | None

@@ -18,6 +18,7 @@ export type Repo = {
   error: string | null;
   file_count: number;
   chunk_count: number;
+  chunks_reused: number; // kept from the last index instead of embedded again
   embedding_tokens: number;
   last_indexed_sha: string | null;
   indexing_started_at: string | null;

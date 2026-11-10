@@ -18,11 +18,14 @@ class FakeEmbedder:
     batch_items = 128
     batch_chars = 240_000
 
-    def __init__(self) -> None:
+    def __init__(self, model_name: str = "fake/sha256") -> None:
         self.calls: list[int] = []
+        self.texts: list[str] = []  # everything embedded, in order
+        self.model_name = model_name
 
     def embed_documents(self, texts: Sequence[str]) -> EmbeddingResult:
         self.calls.append(len(texts))
+        self.texts.extend(texts)
         return EmbeddingResult(vectors=[fake_vector(t) for t in texts], tokens=len(texts) * 10)
 
     def embed_query(self, text: str) -> list[float]:

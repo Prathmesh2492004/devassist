@@ -32,6 +32,11 @@ class Embedder(Protocol):
     batch_items: int
     batch_chars: int
 
+    @property
+    def model_name(self) -> str:
+        """Which model made the vectors. Vectors from different models can't be mixed."""
+        ...
+
     def embed_documents(self, texts: Sequence[str]) -> EmbeddingResult: ...
 
     def embed_query(self, text: str) -> list[float]: ...
@@ -93,6 +98,10 @@ class VoyageEmbedder:
         self._client = client or httpx.Client(timeout=httpx.Timeout(60.0, connect=10.0))
         self._headers = {"Authorization": f"Bearer {api_key}"}
         self._sleep = sleep
+
+    @property
+    def model_name(self) -> str:
+        return f"voyage/{self._model}"
 
     def embed_documents(self, texts: Sequence[str]) -> EmbeddingResult:
         return self._embed(texts, "document")
@@ -158,6 +167,10 @@ class OllamaEmbedder:
         # The first call loads the model into memory, and CPU inference is slow: be patient.
         self._client = client or httpx.Client(timeout=httpx.Timeout(300.0, connect=10.0))
         self._sleep = sleep
+
+    @property
+    def model_name(self) -> str:
+        return f"ollama/{self._model}"
 
     def embed_documents(self, texts: Sequence[str]) -> EmbeddingResult:
         return self._embed(texts)

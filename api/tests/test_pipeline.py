@@ -131,6 +131,7 @@ def test_unexpected_errors_are_not_shown_to_users(
     class BrokenEmbedder:
         batch_items = 10
         batch_chars = 10_000
+        model_name = "broken/model"
 
         def embed_documents(self, texts: object) -> object:
             raise RuntimeError("internal detail: connection string postgres://secret")
@@ -146,3 +147,80 @@ def test_unexpected_errors_are_not_shown_to_users(
     db.refresh(repo)
     assert repo.status is RepoStatus.FAILED
     assert repo.error is not None and "secret" not in repo.error
+
+
+def _chunks(db: Session, repo: Repo) -> list[Chunk]:
+    db.expire_all()
+    query = select(Chunk).where(Chunk.repo_id == repo.id).order_by(Chunk.path, Chunk.start_line)
+    return list(db.scalars(query))
+
+
+def test_reindexing_unchanged_code_embeds_nothing(
+    repo: Repo, sample_repo: Path, db: Session, session_factory: sessionmaker[Session]
+) -> None:
+    _run(repo, session_factory, clone=FakeCloner(sample_repo), embedder=FakeEmbedder())
+    before = {(c.path, c.symbol): (c.id, list(c.embedding)) for c in _chunks(db, repo)}
+    again = FakeEmbedder()
+
+    _run(repo, session_factory, clone=FakeCloner(sample_repo, sha="c" * 40), embedder=again)
+
+    db.refresh(repo)
+    assert again.calls == []
+    assert (repo.chunks_reused, repo.chunk_count, repo.embedding_tokens) == (4, 4, 0)
+    after = _chunks(db, repo)
+    assert len(after) == 4
+    for chunk in after:
+        old_id, old_vector = before[(chunk.path, chunk.symbol)]
+        assert chunk.id > old_id  # a fresh row ...
+        assert list(chunk.embedding) == old_vector  # ... with the old vector
+        assert chunk.commit_sha == "c" * 40
+
+
+def test_only_edited_code_is_embedded_again(
+    repo: Repo, sample_repo: Path, db: Session, session_factory: sessionmaker[Session]
+) -> None:
+    _run(repo, session_factory, clone=FakeCloner(sample_repo), embedder=FakeEmbedder())
+    billing = sample_repo / "src" / "billing.py"
+    billing.write_text(billing.read_text().replace("return 2", "return 3"))
+    (sample_repo / "README.md").unlink()
+    again = FakeEmbedder()
+
+    _run(repo, session_factory, clone=FakeCloner(sample_repo), embedder=again)
+
+    assert len(again.texts) == 1 and "Symbol: refund" in again.texts[0]
+    assert [(c.path, c.symbol) for c in _chunks(db, repo)] == [
+        ("src/billing.py", None),
+        ("src/billing.py", "charge"),
+        ("src/billing.py", "refund"),  # the deleted README's chunk is gone
+    ]
+    db.refresh(repo)
+    assert repo.chunks_reused == 2
+
+
+def test_moved_code_keeps_its_vector_but_gets_new_line_numbers(
+    repo: Repo, sample_repo: Path, db: Session, session_factory: sessionmaker[Session]
+) -> None:
+    _run(repo, session_factory, clone=FakeCloner(sample_repo), embedder=FakeEmbedder())
+    billing = sample_repo / "src" / "billing.py"
+    billing.write_text(billing.read_text().replace("    return 1\n", "    return 1\n\n\n\n"))
+    again = FakeEmbedder()
+
+    _run(repo, session_factory, clone=FakeCloner(sample_repo), embedder=again)
+
+    assert again.calls == []
+    refund = next(c for c in _chunks(db, repo) if c.symbol == "refund")
+    assert (refund.start_line, refund.end_line) == (11, 12)
+
+
+def test_a_different_embedding_model_embeds_everything_again(
+    repo: Repo, sample_repo: Path, db: Session, session_factory: sessionmaker[Session]
+) -> None:
+    _run(repo, session_factory, clone=FakeCloner(sample_repo), embedder=FakeEmbedder())
+    other = FakeEmbedder(model_name="voyage/voyage-code-3")
+
+    _run(repo, session_factory, clone=FakeCloner(sample_repo), embedder=other)
+
+    assert len(other.texts) == 4
+    db.refresh(repo)
+    assert (repo.chunks_reused, repo.embedding_model) == (0, "voyage/voyage-code-3")
+    assert len(_chunks(db, repo)) == 4

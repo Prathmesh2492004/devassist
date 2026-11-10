@@ -80,6 +80,10 @@ class Repo(Base):
     file_count: Mapped[int] = mapped_column(Integer, default=0)
     chunk_count: Mapped[int] = mapped_column(Integer, default=0)
     embedding_tokens: Mapped[int] = mapped_column(BigInteger, default=0)
+    # Re-indexing reuses the vector of every chunk whose text didn't change, if the model is
+    # the same; only new and edited code is embedded again.
+    embedding_model: Mapped[str | None] = mapped_column(String(200))
+    chunks_reused: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     last_indexed_sha: Mapped[str | None] = mapped_column(String(40))
     indexing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     indexed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
