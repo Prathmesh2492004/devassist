@@ -5,9 +5,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.auth import LOCAL_USER_GITHUB_ID
 from app.models import Chunk, Message, Repo, RepoStatus, User
 from app.qa.answer import AnswerError
-from app.routes.repos import LOCAL_USER_GITHUB_ID
 from tests.fakes import FakeAnswerer, fake_vector
 
 SHA = "c" * 40

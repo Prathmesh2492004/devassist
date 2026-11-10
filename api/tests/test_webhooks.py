@@ -6,9 +6,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.auth import LOCAL_USER_GITHUB_ID
 from app.models import Repo, RepoStatus, Review, ReviewStatus, User
 from app.review.app_auth import AppCredentials
-from app.routes.repos import LOCAL_USER_GITHUB_ID
 from app.routes.webhooks import get_app_credentials, signature_for
 
 SECRET = "webhook-s3cret"

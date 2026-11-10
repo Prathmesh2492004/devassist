@@ -1,3 +1,4 @@
+from datetime import timedelta
 from functools import lru_cache
 from typing import Literal
 
@@ -65,6 +66,17 @@ class Settings(BaseSettings):
     public_api_url: str = "http://localhost:8000"
     # The app's homepage on GitHub's app page.
     github_app_homepage: str = "https://github.com/Prathmesh2492004/devassist"
+
+    # Sign in with GitHub. Off until both are set: then DevAssist acts as one local user.
+    # They come from the GitHub App's settings page (its "Client ID" and a client secret).
+    github_client_id: str | None = None
+    github_client_secret: SecretStr | None = None
+    # Signs session cookies. If unset, a random key is generated once and saved next to
+    # github_app_file. Changing it signs everyone out.
+    session_secret: SecretStr | None = None
+    session_lifetime: timedelta = timedelta(days=14)
+    # Where the web app runs, to send people back after signing in.
+    web_url: str = "http://localhost:3000"
 
     # Indexing limits: keep one huge or unusual repo from exhausting the worker.
     clone_timeout_seconds: int = 300

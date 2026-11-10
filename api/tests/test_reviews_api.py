@@ -6,12 +6,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth import LOCAL_USER_GITHUB_ID
 from app.config import Settings
 from app.models import Repo, RepoStatus, Review, ReviewStatus, User
 from app.review.checks import CHECKS
 from app.review.github import GitHubClient
 from app.review.job import run_review
-from app.routes.repos import LOCAL_USER_GITHUB_ID
 from tests.fakes import FakeAnswerer, FakeEmbedder
 
 PATCH = (

@@ -8,8 +8,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
+from app.public_guard import PublicGuard
 from app.review.webhook_url import WebhookUrlKeeper, keep_webhook_url_current
-from app.routes import conversations, github_app, health, repos, reviews, webhooks
+from app.routes import auth, conversations, github_app, health, repos, reviews, webhooks
 
 logging.basicConfig(level=logging.INFO)
 # httpx logs every request at INFO; the tunnel check alone would print one every 30 seconds.
@@ -38,10 +39,13 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
+        allow_credentials=True,  # the session cookie
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.add_middleware(PublicGuard)
     app.include_router(health.router)
+    app.include_router(auth.router)
     app.include_router(repos.router)
     app.include_router(conversations.router)
     app.include_router(reviews.router)

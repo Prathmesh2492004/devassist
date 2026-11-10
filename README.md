@@ -227,6 +227,17 @@ sequenceDiagram
 
 The quick tunnel gets a new address each time it starts. The API checks it every 30 seconds and updates the app's webhook address through GitHub's API, so nothing needs changing by hand. Quick tunnels are temporary and Cloudflare can drop one, which happened during testing: the container keeps running but events stop arriving. The API notices (the tunnel reports zero connections) and logs the fix, `docker compose --profile github-app restart tunnel`. On a server with a fixed address, set `GITHUB_WEBHOOK_URL` instead.
 
+## Signing in
+
+DevAssist runs as a single local user until sign-in is turned on, so it works straight after cloning. With sign-in on, each person signs in with GitHub and sees only their own repositories, conversations and reviews.
+
+- **The GitHub App doubles as the sign-in app.** GitHub's OAuth web flow sends you to GitHub and back with a one-time code. A random `state`, kept in a cookie, is checked on the way back so another site can't log your browser into someone else's account. GitHub's token is used once to read your profile and is never stored.
+- **Sessions are signed cookies.** A short JWT in an `HttpOnly`, `SameSite=Lax` cookie, so page scripts can't read it. It lasts 14 days, and the signing key is generated on first use and kept in the git-ignored `api/.secrets/`.
+- **Nothing is lost when you turn it on.** The first person to sign in takes over the repositories and conversations the local user had.
+- **The tunnel only exposes the webhook.** Requests that arrive through Cloudflare carry a `CF-Ray` header that visitors can't remove. Through the tunnel, only `/webhooks/github` and `/health` answer; everything else gets a 403, with or without sign-in.
+
+To turn it on, open your GitHub App's settings (Settings → Developer settings → GitHub Apps), set **Callback URL** to `http://localhost:8000/auth/callback`, generate a **client secret**, and put the Client ID and secret in `.env` as `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. Then restart the API.
+
 ## API
 
 | Method | Path | What it does |
@@ -245,6 +256,9 @@ The quick tunnel gets a new address each time it starts. The API checks it every
 | `GET` | `/reviews/{id}` | A review with its summary, findings and the reviewed diffs |
 | `DELETE` | `/reviews/{id}` | Delete a review |
 | `POST` | `/webhooks/github` | Receives GitHub App events (signature required) and queues reviews |
+| `GET` | `/auth/login` | Sign in with GitHub (redirects to GitHub and back) |
+| `GET` | `/auth/me` | Whether sign-in is on, and who is signed in |
+| `POST` | `/auth/logout` | Sign out |
 | `GET` | `/github-app/setup` | Creates the GitHub App through GitHub's manifest flow |
 
 Interactive docs are at http://localhost:8000/docs.

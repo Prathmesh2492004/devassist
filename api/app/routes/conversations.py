@@ -22,6 +22,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth import CurrentUser
 from app.config import get_settings
 from app.db import get_db, get_session_factory
 from app.ingest.embedder import Embedder, EmbeddingError, build_embedder
@@ -37,7 +38,7 @@ from app.qa.answer import (
     select_sources,
 )
 from app.qa.search import SearchHit, hybrid_search
-from app.routes.repos import CurrentUser, get_owned_repo
+from app.routes.repos import get_owned_repo
 from app.schemas import AskIn, ConversationOut, ConversationSummary, MessageOut, SourceOut
 
 logger = logging.getLogger(__name__)

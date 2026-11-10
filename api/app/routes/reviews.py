@@ -11,9 +11,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.auth import CurrentUser
 from app.db import get_db
 from app.models import RepoStatus, Review, ReviewStatus, User
-from app.routes.repos import CurrentUser, get_owned_repo
+from app.routes.repos import get_owned_repo
 from app.schemas import ReviewIn, ReviewOut, ReviewSummary
 
 router = APIRouter(tags=["reviews"])

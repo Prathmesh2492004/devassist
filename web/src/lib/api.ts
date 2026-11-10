@@ -26,16 +26,30 @@ export type Repo = {
   index_seconds: number | null;
 };
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+  }
+}
+
+/** Sends the browser to GitHub to sign in; GitHub then returns it to the dashboard. */
+export const SIGN_IN_URL = `${API_URL}/auth/login`;
+
+export type User = { login: string; name: string | null; avatar_url: string | null };
+export type Me = { sign_in_enabled: boolean; user: User | null };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
+    credentials: "include", // the session cookie, when sign-in is on
     headers: { "Content-Type": "application/json", ...init?.headers },
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { detail?: unknown } | null;
-    throw new ApiError(describeError(res.status, body?.detail));
+    throw new ApiError(describeError(res.status, body?.detail), res.status);
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
@@ -142,6 +156,8 @@ export const api = {
     request<ConversationSummary[]>(`/repos/${repoId}/conversations`),
   getConversation: (id: number) => request<Conversation>(`/conversations/${id}`),
   deleteConversation: (id: number) => request<void>(`/conversations/${id}`, { method: "DELETE" }),
+  me: () => request<Me>("/auth/me"),
+  logout: () => request<void>("/auth/logout", { method: "POST" }),
   listReviews: (repoId: number) => request<ReviewSummary[]>(`/repos/${repoId}/reviews`),
   getReview: (id: number) => request<Review>(`/reviews/${id}`),
   createReview: (repoId: number, prNumber: number) =>
@@ -195,13 +211,14 @@ export async function* ask(
 ): AsyncGenerator<AskEvent> {
   const res = await fetch(`${API_URL}/repos/${repoId}/ask`, {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, conversation_id: conversationId }),
     signal,
   });
   if (!res.ok || !res.body) {
     const body = (await res.json().catch(() => null)) as { detail?: unknown } | null;
-    throw new ApiError(describeError(res.status, body?.detail));
+    throw new ApiError(describeError(res.status, body?.detail), res.status);
   }
 
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();

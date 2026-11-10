@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.auth import CurrentUser
 from app.db import get_db
 from app.models import Repo, RepoStatus, User
 from app.schemas import RepoCreate, RepoOut
@@ -14,18 +15,6 @@ router = APIRouter(prefix="/repos", tags=["repos"])
 
 Db = Annotated[Session, Depends(get_db)]
 Enqueue = Callable[[int], None]
-
-# Until GitHub sign-in lands in Week 5, every request acts as this one local user.
-LOCAL_USER_GITHUB_ID = 0
-
-
-def get_current_user(db: Db) -> User:
-    user = db.scalar(select(User).where(User.github_id == LOCAL_USER_GITHUB_ID))
-    if user is None:
-        user = User(github_id=LOCAL_USER_GITHUB_ID, login="local-dev", name="Local developer")
-        db.add(user)
-        db.commit()
-    return user
 
 
 def get_enqueue_index() -> Enqueue:
@@ -37,7 +26,6 @@ def get_enqueue_index() -> Enqueue:
     return enqueue
 
 
-CurrentUser = Annotated[User, Depends(get_current_user)]
 EnqueueIndex = Annotated[Enqueue, Depends(get_enqueue_index)]
 
 

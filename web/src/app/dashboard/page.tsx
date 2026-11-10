@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ApiStatus } from "@/components/api-status";
 import { RepoManager } from "@/components/repo-manager";
+import { SignedIn } from "@/components/session";
 
 export const metadata: Metadata = { title: "Dashboard · DevAssist" };
 
@@ -14,7 +15,9 @@ export default function Dashboard() {
         </div>
         <ApiStatus />
       </div>
-      <RepoManager />
+      <SignedIn>
+        <RepoManager />
+      </SignedIn>
     </div>
   );
 }
