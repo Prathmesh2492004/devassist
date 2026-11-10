@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import get_db, get_session_factory
 from app.main import create_app
+from app.rate_limit import MemoryCounter, get_counter
 from app.routes.conversations import get_answerer, get_query_embedder
 from app.routes.repos import get_enqueue_index
 from app.routes.reviews import get_enqueue_review
@@ -97,6 +98,12 @@ def enqueued_reviews() -> list[int]:
 
 
 @pytest.fixture
+def counter() -> MemoryCounter:
+    """Rate-limit counts for one test, instead of the shared Redis."""
+    return MemoryCounter()
+
+
+@pytest.fixture
 def answerer() -> FakeAnswerer:
     return FakeAnswerer()
 
@@ -108,6 +115,7 @@ def client(
     enqueued: list[int],
     enqueued_reviews: list[int],
     answerer: FakeAnswerer,
+    counter: MemoryCounter,
 ) -> Iterator[TestClient]:
     app = create_app()
     app.dependency_overrides[get_db] = lambda: db
@@ -116,5 +124,6 @@ def client(
     app.dependency_overrides[get_enqueue_review] = lambda: enqueued_reviews.append
     app.dependency_overrides[get_answerer] = lambda: answerer
     app.dependency_overrides[get_query_embedder] = FakeEmbedder
+    app.dependency_overrides[get_counter] = lambda: counter
     with TestClient(app) as c:
         yield c

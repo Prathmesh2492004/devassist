@@ -238,6 +238,12 @@ DevAssist runs as a single local user until sign-in is turned on, so it works st
 
 To turn it on, open your GitHub App's settings (Settings → Developer settings → GitHub Apps), set **Callback URL** to `http://localhost:8000/auth/callback`, generate a **client secret**, and put the Client ID and secret in `.env` as `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. Then restart the API.
 
+## Rate limits
+
+Asking, reviewing and indexing each keep the model or the worker busy for seconds to minutes, so each person gets an hourly allowance: 60 questions, 20 reviews and 10 repositories added or re-indexed (`QUESTIONS_PER_HOUR`, `REVIEWS_PER_HOUR` and `REPOS_PER_HOUR`; 0 turns one off). Past it, the API answers `429 Too Many Requests` with a `Retry-After` header and a message saying when to try again.
+
+Counts are kept in Redis, so every API process shares them, in fixed one-hour windows: one `INCR` per request, with the expiry set on the first. That can allow up to twice the limit across the boundary between two hours, which is fine for protecting a model from overload. If Redis is down, requests are let through rather than refused.
+
 ## API
 
 | Method | Path | What it does |

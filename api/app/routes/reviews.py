@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.auth import CurrentUser
 from app.db import get_db
 from app.models import RepoStatus, Review, ReviewStatus, User
+from app.rate_limit import ReviewLimit
 from app.routes.repos import get_owned_repo
 from app.schemas import ReviewIn, ReviewOut, ReviewSummary
 
@@ -42,7 +43,9 @@ def _get_owned_review(db: Session, user: User, review_id: int) -> Review:
     return review
 
 
-@router.post("/repos/{repo_id}/reviews", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/repos/{repo_id}/reviews", status_code=status.HTTP_202_ACCEPTED, dependencies=[ReviewLimit]
+)
 def create_review(
     repo_id: int, body: ReviewIn, db: Db, user: CurrentUser, enqueue: EnqueueReview
 ) -> ReviewSummary:

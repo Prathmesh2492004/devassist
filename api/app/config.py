@@ -78,6 +78,12 @@ class Settings(BaseSettings):
     # Where the web app runs, to send people back after signing in.
     web_url: str = "http://localhost:3000"
 
+    # Per-user limits an hour on the slow actions (0 turns one off). A local 3B model
+    # answers in 5-20 s, so 60 questions is about 10 minutes of its time.
+    questions_per_hour: int = 60
+    reviews_per_hour: int = 20
+    repos_per_hour: int = 10  # adding or re-indexing a repository
+
     # Indexing limits: keep one huge or unusual repo from exhausting the worker.
     clone_timeout_seconds: int = 300
     max_file_bytes: int = 300_000

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.auth import CurrentUser
 from app.db import get_db
 from app.models import Repo, RepoStatus, User
+from app.rate_limit import RepoLimit
 from app.schemas import RepoCreate, RepoOut
 
 router = APIRouter(prefix="/repos", tags=["repos"])
@@ -46,7 +47,7 @@ def list_repos(db: Db, user: CurrentUser) -> list[RepoOut]:
     return [RepoOut.model_validate(r) for r in repos]
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[RepoLimit])
 def add_repo(body: RepoCreate, db: Db, user: CurrentUser, enqueue: EnqueueIndex) -> RepoOut:
     """Connect a public GitHub repository and start indexing it."""
     repo = Repo(owner_id=user.id, full_name=body.full_name, default_branch=body.branch)
@@ -67,7 +68,7 @@ def get_repo(repo_id: int, db: Db, user: CurrentUser) -> RepoOut:
     return RepoOut.model_validate(get_owned_repo(db, user, repo_id))
 
 
-@router.post("/{repo_id}/reindex", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/{repo_id}/reindex", status_code=status.HTTP_202_ACCEPTED, dependencies=[RepoLimit])
 def reindex_repo(repo_id: int, db: Db, user: CurrentUser, enqueue: EnqueueIndex) -> RepoOut:
     repo = get_owned_repo(db, user, repo_id)
     if repo.status.is_active:

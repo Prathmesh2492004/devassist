@@ -38,6 +38,7 @@ from app.qa.answer import (
     select_sources,
 )
 from app.qa.search import SearchHit, hybrid_search
+from app.rate_limit import QuestionLimit
 from app.routes.repos import get_owned_repo
 from app.schemas import AskIn, ConversationOut, ConversationSummary, MessageOut, SourceOut
 
@@ -103,7 +104,7 @@ def _event(name: str, data: object) -> str:
     return f"event: {name}\ndata: {json.dumps(data)}\n\n"
 
 
-@router.post("/repos/{repo_id}/ask")
+@router.post("/repos/{repo_id}/ask", dependencies=[QuestionLimit])
 def ask(
     repo_id: int,
     body: AskIn,
