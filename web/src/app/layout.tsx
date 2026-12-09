@@ -17,7 +17,8 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: "DevAssist",
-  description: "Ask questions about your codebase and get automatic pull request reviews.",
+  description:
+    "Ask questions about your codebase and get automatic pull request reviews.",
 };
 
 export default function RootLayout({
@@ -27,7 +28,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${plexSans.variable} ${jetbrainsMono.variable} font-sans antialiased`}>
+      <body
+        className={`${plexSans.variable} ${jetbrainsMono.variable} font-sans antialiased`}
+      >
         <SessionProvider>
           <header className="border-b border-line">
             <nav className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4">
@@ -35,8 +38,17 @@ export default function RootLayout({
                 Dev<span className="text-accent">Assist</span>
               </Link>
               <div className="flex items-center gap-5">
-                <Link href="/dashboard" className="text-sm text-muted hover:text-accent">
+                <Link
+                  href="/dashboard"
+                  className="text-sm text-muted hover:text-accent"
+                >
                   Dashboard
+                </Link>
+                <Link
+                  href="/metrics"
+                  className="text-sm text-muted hover:text-accent"
+                >
+                  Metrics
                 </Link>
                 <UserMenu />
               </div>

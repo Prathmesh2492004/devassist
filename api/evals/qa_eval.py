@@ -32,6 +32,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import Session
@@ -56,6 +57,7 @@ from evals.qa_cases import CASES, COMMIT, REF, REPO, QACase
 
 DATA_DIR = Path(__file__).parent / "data"
 RESULTS_DIR = Path(__file__).parent / "results"
+SCORES_FILE = Path(__file__).parent / "scores.json"
 FIXTURE = DATA_DIR / f"{REPO.replace('/', '__')}-{REF}.json.gz"
 EVAL_GITHUB_ID = -1  # a user no real GitHub account can have
 CITATION = re.compile(r"\[([^\[\]\s:]+):(\d+)(?:-(\d+))?\]")
@@ -315,6 +317,35 @@ def _session() -> Session:
     return Session(create_engine(get_settings().database_url))
 
 
+def _record_scores(report: dict[str, Any]) -> None:
+    """Update evals/scores.json, which is committed and shown on the web app's metrics page."""
+    scores: dict[str, Any] = (
+        json.loads(SCORES_FILE.read_text(encoding="utf-8")) if SCORES_FILE.exists() else {}
+    )
+    today = datetime.now(UTC).date().isoformat()
+    retrieval = report["retrieval"]
+    scores.update(repo=REPO, ref=REF, questions=len(CASES))
+    scores["retrieval"] = {
+        "embedding_model": report["embedding_model"],
+        "found_at_1": round(retrieval["found_at_1"], 2),
+        "found_at_3": round(retrieval["found_at_3"], 2),
+        "found_at_8": round(retrieval["found_at_8"], 2),
+        "mrr": round(retrieval["mrr"], 2),
+        "measured_on": today,
+    }
+    if "answers" in report:
+        answers = report["answers"]
+        scores["answers"] = {
+            "model": answers["model"],
+            "answered": len(answers["cases"]),
+            "correct": sum(1 for c in answers["cases"] if c["correct"]),
+            "latency_median_s": round(answers["latency_median_s"], 1),
+            "measured_on": today,
+        }
+    SCORES_FILE.write_text(json.dumps(scores, indent=2) + "\n", encoding="utf-8")
+    print(f"Updated {SCORES_FILE.name}")
+
+
 def _save(name: str, report: dict[str, object]) -> Path:
     RESULTS_DIR.mkdir(exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
@@ -369,6 +400,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 f"median {report['answers']['latency_median_s']:.1f} s"  # type: ignore[index]
             )
         print(f"Saved {_save(args.command, report)}")
+        _record_scores(report)
 
 
 if __name__ == "__main__":

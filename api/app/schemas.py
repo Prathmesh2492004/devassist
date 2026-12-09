@@ -1,5 +1,5 @@
-from datetime import datetime
-from typing import Annotated
+from datetime import date, datetime
+from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field
 
@@ -148,3 +148,61 @@ class ReviewOut(ReviewSummary):
     model: str | None
     input_tokens: int
     output_tokens: int
+
+
+# ---- Metrics ----
+
+
+class ModelUsage(BaseModel):
+    model: str
+    answers: int
+    latency_median_ms: float | None
+    input_tokens: int
+    output_tokens: int
+
+
+class QuestionMetrics(BaseModel):
+    total: int
+    failed: int
+    latency_median_ms: float | None
+    latency_p90_ms: float | None
+    input_tokens: int
+    output_tokens: int
+    by_model: list[ModelUsage]
+
+
+class ReviewMetrics(BaseModel):
+    total: int
+    done: int
+    failed: int
+    findings: int
+    rule_findings: int
+    model_findings: int
+    posted_to_github: int
+    duration_median_s: float | None
+    input_tokens: int
+    output_tokens: int
+
+
+class RepoMetrics(BaseModel):
+    total: int
+    ready: int
+    chunks: int
+    embedding_tokens: int
+
+
+class DailyUsage(BaseModel):
+    date: date
+    questions: int
+    reviews: int
+    latency_median_ms: float | None
+
+
+class MetricsOut(BaseModel):
+    days: int
+    questions: QuestionMetrics
+    reviews: ReviewMetrics
+    repos: RepoMetrics
+    daily: list[DailyUsage]
+    # The latest scores from evals/scores.json, or None if the file is missing.
+    evaluation: dict[str, Any] | None

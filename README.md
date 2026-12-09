@@ -15,7 +15,7 @@
 
 </div>
 
-> **Status:** ✅ Weeks 1 to 7 done: cited answers about any indexed repository, AI reviews of pull requests (from the web app or automatically through a GitHub App), GitHub sign-in with per-user limits, a 50-question evaluation with a search quality gate in CI, and a complete AWS setup in Terraform that CI validates and plans (not applied, to keep the cost at zero). See the [roadmap](#roadmap).
+> **Status:** ✅ Weeks 1 to 8 built: cited answers about any indexed repository, AI reviews of pull requests (from the web app or automatically through a GitHub App), GitHub sign-in with per-user limits, a 50-question evaluation with a search quality gate in CI, a complete AWS setup in Terraform that CI validates and plans (not applied, to keep the cost at zero), and a metrics page. See the [roadmap](#roadmap).
 
 ## Features
 
@@ -23,7 +23,7 @@
 |---|---|---|
 | 💬 | **Codebase Q&A with citations.** Ask "Where do we validate JWTs?" and get a streamed answer that links to the exact files and lines it used. | ✅ Done |
 | 🔍 | **PR reviews.** Each changed file is checked by bug and security rules plus a model, and findings appear on the exact lines. Start one from the web app, or install the GitHub App and every new commit on a PR is reviewed and commented on automatically. | ✅ Done |
-| 📊 | **Quality and cost dashboard.** Tracks answer accuracy on a test set, latency, tokens and cost per question. | Week 8 |
+| 📊 | **Metrics page.** Questions asked, typical answer time, tokens and cost per day, review findings (rules vs AI), and the latest scores on the 50-question test set. | ✅ Done |
 
 ## Architecture
 
@@ -184,7 +184,7 @@ Switch with `ANSWER_PROVIDER=anthropic` and `ANTHROPIC_API_KEY=...` in `.env`, t
 | **Search** finds a file with the answer in the top 8 results | **94%** (47 of 50), top 3: 84%, first: 54%, MRR 0.69 | `python -m evals.qa_eval retrieval` |
 | **Answers** contain every expected fact (`qwen2.5-coder:3b`) | **78%** (32 of the first 41 questions), median 43 s per answer on a 4 GB GPU | `python -m evals.qa_eval answers` |
 
-The search check runs in CI on every pull request ([`tests/test_qa_retrieval.py`](api/tests/test_qa_retrieval.py)) and fails below 90% found or an MRR of 0.65. It needs no model: the repository's chunks and the question vectors are stored, already embedded, in [`api/evals/data/`](api/evals/data/) (`python -m evals.qa_eval build` recreates them). The answer check needs Ollama and takes about 35 minutes, so it runs by hand; the last run was stopped after 41 questions. The misses are mostly questions whose answer sits in a file search ranked low (for example the exit code of `ClickException`), so better search is the next lever.
+The search check runs in CI on every pull request ([`tests/test_qa_retrieval.py`](api/tests/test_qa_retrieval.py)) and fails below 90% found or an MRR of 0.65. It needs no model: the repository's chunks and the question vectors are stored, already embedded, in [`api/evals/data/`](api/evals/data/) (`python -m evals.qa_eval build` recreates them). Each run also updates [`api/evals/scores.json`](api/evals/scores.json), which the metrics page shows. The answer check needs Ollama and takes about 35 minutes, so it runs by hand; the last run was stopped after 41 questions. The misses are mostly questions whose answer sits in a file search ranked low (for example the exit code of `ClickException`), so better search is the next lever.
 
 ## How reviewing works
 
@@ -290,6 +290,7 @@ Counts are kept in Redis, so every API process shares them, in fixed one-hour wi
 | `GET` | `/auth/me` | Whether sign-in is on, and who is signed in |
 | `POST` | `/auth/logout` | Sign out |
 | `GET` | `/github-app/setup` | Creates the GitHub App through GitHub's manifest flow |
+| `GET` | `/metrics?days=30` | Your questions, answer times, tokens, reviews and findings per day, plus the latest evaluation scores |
 
 Interactive docs are at http://localhost:8000/docs.
 
@@ -311,7 +312,7 @@ devassist/
 │   └── tests/
 ├── web/                    Next.js frontend
 │   └── src/
-│       ├── app/            Pages (landing, dashboard, chat, reviews)
+│       ├── app/            Pages (landing, dashboard, chat, reviews, metrics)
 │       └── components/
 ├── infra/                  Terraform for AWS, production Compose file, deploy script
 ├── docs/                   Screenshots and design notes
@@ -328,7 +329,7 @@ devassist/
 - [x] **Week 5: Product.** GitHub sign-in, multiple repos, rate limiting, incremental re-indexing
 - [x] **Week 6: Quality.** 50-question evaluation set, search quality gate in CI, 93% test coverage
 - [x] **Week 7: Deploy.** AWS with Terraform (VPC, EC2, RDS, HTTPS, ECR, OIDC deploys, CloudWatch alarms), checked and planned in CI; not applied
-- [ ] **Week 8: Launch.** Metrics dashboard, demo video, real users
+- [ ] **Week 8: Launch.** ✅ Metrics page · Demo video · Real users
 
 ## Screenshots
 

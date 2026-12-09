@@ -1,0 +1,20 @@
+{
+  "repo": "pallets/click",
+  "ref": "8.5.1",
+  "questions": 50,
+  "retrieval": {
+    "embedding_model": "qwen3-embedding:0.6b",
+    "found_at_1": 0.54,
+    "found_at_3": 0.84,
+    "found_at_8": 0.94,
+    "mrr": 0.69,
+    "measured_on": "2026-12-09"
+  },
+  "answers": {
+    "model": "qwen2.5-coder:3b",
+    "answered": 41,
+    "correct": 32,
+    "latency_median_s": 43.0,
+    "measured_on": "2026-12-09"
+  }
+}
