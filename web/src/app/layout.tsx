@@ -28,8 +28,12 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
+      {/* Browser extensions (ColorZilla, Grammarly and others) add attributes to <body> before
+          React loads, which React would report as a mismatch. This ignores attribute
+          differences on <body> itself only; everything inside is still checked. */}
       <body
         className={`${plexSans.variable} ${jetbrainsMono.variable} font-sans antialiased`}
+        suppressHydrationWarning
       >
         <SessionProvider>
           <header className="border-b border-line">
