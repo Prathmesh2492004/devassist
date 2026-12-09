@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ApiError,
   api,
@@ -51,23 +51,32 @@ export function MetricsView() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback((period: number) => {
-    setLoading(true);
+  useEffect(() => {
+    let cancelled = false; // a slower, older request must not overwrite a newer one
     api
-      .metrics(period)
+      .metrics(days)
       .then((m) => {
+        if (cancelled) return;
         setMetrics(m);
         setError(null);
       })
-      .catch((err: unknown) =>
-        setError(
-          err instanceof ApiError ? err.message : "Could not load the metrics.",
-        ),
-      )
-      .finally(() => setLoading(false));
-  }, []);
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setError(err instanceof ApiError ? err.message : "Could not load the metrics.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [days]);
 
-  useEffect(() => load(days), [days, load]);
+  function choosePeriod(period: (typeof PERIODS)[number]) {
+    if (period === days) return;
+    setLoading(true);
+    setDays(period);
+  }
 
   return (
     <div className="grid gap-10">
@@ -80,7 +89,7 @@ export function MetricsView() {
           <button
             key={p}
             type="button"
-            onClick={() => setDays(p)}
+            onClick={() => choosePeriod(p)}
             aria-pressed={days === p}
             className={`rounded-md border px-3 py-1.5 text-sm ${
               days === p

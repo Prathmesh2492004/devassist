@@ -29,8 +29,12 @@ export function RepoManager() {
   }, []);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    api.listRepos().then(
+      (list) => setRepos(list),
+      (err: unknown) =>
+        setLoadError(err instanceof ApiError ? err.message : "Could not reach the API."),
+    );
+  }, []);
 
   // Poll only while something is being indexed.
   const anyActive = repos?.some((r) => ACTIVE_STATUSES.has(r.status)) ?? false;

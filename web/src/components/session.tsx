@@ -40,6 +40,8 @@ export function UserMenu() {
 
   async function signOut() {
     await api.logout().catch(() => undefined);
+    // A full page load on purpose: it drops every piece of the signed-in user's state.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign("/");
   }
 

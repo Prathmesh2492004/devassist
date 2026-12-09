@@ -45,20 +45,19 @@ export function Reviews({ repoId }: { repoId: number }) {
   }, [repoId]);
 
   useEffect(() => {
-    Promise.all([api.getRepo(repoId), refreshList()])
+    Promise.all([api.getRepo(repoId), api.listReviews(repoId)])
       .then(([r, list]) => {
         setRepo(r);
+        setReviews(list);
         setSelectedId((id) => id ?? list[0]?.id ?? null);
       })
       .catch((err) => setError(errorMessage(err)));
-  }, [repoId, refreshList]);
+  }, [repoId]);
 
   // Load the selected review, and keep polling while the worker is still on it.
   useEffect(() => {
-    if (selectedId === null) {
-      setReview(null);
-      return;
-    }
+    // With nothing selected the page shows no review (see `current` below).
+    if (selectedId === null) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
