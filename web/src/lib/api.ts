@@ -1,6 +1,8 @@
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+export const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-export type RepoStatus = "queued" | "cloning" | "parsing" | "embedding" | "ready" | "failed";
+export type RepoStatus =
+  "queued" | "cloning" | "parsing" | "embedding" | "ready" | "failed";
 
 export const ACTIVE_STATUSES: ReadonlySet<RepoStatus> = new Set([
   "queued",
@@ -39,7 +41,11 @@ export class ApiError extends Error {
 /** Sends the browser to GitHub to sign in; GitHub then returns it to the dashboard. */
 export const SIGN_IN_URL = `${API_URL}/auth/login`;
 
-export type User = { login: string; name: string | null; avatar_url: string | null };
+export type User = {
+  login: string;
+  name: string | null;
+  avatar_url: string | null;
+};
 export type Me = { sign_in_enabled: boolean; user: User | null };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -49,7 +55,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { "Content-Type": "application/json", ...init?.headers },
   });
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { detail?: unknown } | null;
+    const body = (await res.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
     throw new ApiError(describeError(res.status, body?.detail), res.status);
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
@@ -57,7 +65,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 function describeError(status: number, detail: unknown): string {
   if (typeof detail === "string") return detail;
-  if (status === 422) return "Enter the repository as owner/name, for example tiangolo/typer.";
+  if (status === 422)
+    return "Enter the repository as owner/name, for example tiangolo/typer.";
   return `Request failed (${status}). Is the API running?`;
 }
 
@@ -146,36 +155,120 @@ export type Review = ReviewSummary & {
   output_tokens: number;
 };
 
+export type ModelUsage = {
+  model: string;
+  answers: number;
+  latency_median_ms: number | null;
+  input_tokens: number;
+  output_tokens: number;
+};
+
+export type DailyUsage = {
+  date: string; // YYYY-MM-DD, UTC
+  questions: number;
+  reviews: number;
+  latency_median_ms: number | null;
+};
+
+/** The latest scores on the 50-question test set (api/evals/scores.json). */
+export type EvaluationScores = {
+  repo: string;
+  ref: string;
+  questions: number;
+  retrieval?: {
+    embedding_model: string;
+    found_at_1: number;
+    found_at_3: number;
+    found_at_8: number;
+    mrr: number;
+    measured_on: string;
+  };
+  answers?: {
+    model: string;
+    answered: number;
+    correct: number;
+    latency_median_s: number;
+    measured_on: string;
+  };
+};
+
+export type Metrics = {
+  days: number;
+  questions: {
+    total: number;
+    failed: number;
+    latency_median_ms: number | null;
+    latency_p90_ms: number | null;
+    input_tokens: number;
+    output_tokens: number;
+    by_model: ModelUsage[];
+  };
+  reviews: {
+    total: number;
+    done: number;
+    failed: number;
+    findings: number;
+    rule_findings: number;
+    model_findings: number;
+    posted_to_github: number;
+    duration_median_s: number | null;
+    input_tokens: number;
+    output_tokens: number;
+  };
+  repos: {
+    total: number;
+    ready: number;
+    chunks: number;
+    embedding_tokens: number;
+  };
+  daily: DailyUsage[];
+  evaluation: EvaluationScores | null;
+};
+
 export const api = {
+  metrics: (days: number) => request<Metrics>(`/metrics?days=${days}`),
   listRepos: () => request<Repo[]>("/repos"),
   getRepo: (id: number) => request<Repo>(`/repos/${id}`),
   addRepo: (fullName: string) =>
-    request<Repo>("/repos", { method: "POST", body: JSON.stringify({ full_name: fullName }) }),
-  reindexRepo: (id: number) => request<Repo>(`/repos/${id}/reindex`, { method: "POST" }),
-  deleteRepo: (id: number) => request<void>(`/repos/${id}`, { method: "DELETE" }),
+    request<Repo>("/repos", {
+      method: "POST",
+      body: JSON.stringify({ full_name: fullName }),
+    }),
+  reindexRepo: (id: number) =>
+    request<Repo>(`/repos/${id}/reindex`, { method: "POST" }),
+  deleteRepo: (id: number) =>
+    request<void>(`/repos/${id}`, { method: "DELETE" }),
   listConversations: (repoId: number) =>
     request<ConversationSummary[]>(`/repos/${repoId}/conversations`),
-  getConversation: (id: number) => request<Conversation>(`/conversations/${id}`),
-  deleteConversation: (id: number) => request<void>(`/conversations/${id}`, { method: "DELETE" }),
+  getConversation: (id: number) =>
+    request<Conversation>(`/conversations/${id}`),
+  deleteConversation: (id: number) =>
+    request<void>(`/conversations/${id}`, { method: "DELETE" }),
   me: () => request<Me>("/auth/me"),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
-  listReviews: (repoId: number) => request<ReviewSummary[]>(`/repos/${repoId}/reviews`),
+  listReviews: (repoId: number) =>
+    request<ReviewSummary[]>(`/repos/${repoId}/reviews`),
   getReview: (id: number) => request<Review>(`/reviews/${id}`),
   createReview: (repoId: number, prNumber: number) =>
     request<ReviewSummary>(`/repos/${repoId}/reviews`, {
       method: "POST",
       body: JSON.stringify({ pr_number: prNumber }),
     }),
-  deleteReview: (id: number) => request<void>(`/reviews/${id}`, { method: "DELETE" }),
+  deleteReview: (id: number) =>
+    request<void>(`/reviews/${id}`, { method: "DELETE" }),
 };
 
-const PR_URL = /^(?:https?:\/\/)?github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#].*)?$/i;
+const PR_URL =
+  /^(?:https?:\/\/)?github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#].*)?$/i;
 
 /**
  * Read a pull request number from "123", "#123" or a GitHub pull request link. A link must
  * point at this repository. Returns an error message when the input can't be used.
  */
-export function parsePullRequest(input: string, fullName: string): number | string {
+export function parsePullRequest(
+  input: string,
+  fullName: string,
+): number | string {
   const text = input.trim();
   const plain = /^#?(\d+)$/.exec(text);
   const url = PR_URL.exec(text);
@@ -218,7 +311,9 @@ export async function* ask(
     signal,
   });
   if (!res.ok || !res.body) {
-    const body = (await res.json().catch(() => null)) as { detail?: unknown } | null;
+    const body = (await res.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
     throw new ApiError(describeError(res.status, body?.detail), res.status);
   }
 
