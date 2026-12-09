@@ -30,6 +30,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.3",
+    "pytest-cov>=6.0",
     "mypy>=1.13",
     "celery-types>=0.22",
 ]
@@ -60,3 +61,14 @@ exclude = ["migrations/"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["app"]
+# The Celery entry point only wires up tasks; it runs in the worker container, not in tests.
+omit = ["app/worker.py"]
+
+[tool.coverage.report]
+# CI fails if coverage of app/ drops below this.
+fail_under = 85
+show_missing = true
+skip_covered = true

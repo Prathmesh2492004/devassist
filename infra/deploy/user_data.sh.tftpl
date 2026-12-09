@@ -1,0 +1,39 @@
+#!/bin/bash
+# First boot of the app server: install Docker, write the app's files, and start it if an
+# image has already been pushed. Deploys run deploy.sh again with a new image tag.
+set -euo pipefail
+
+apt-get update
+apt-get install -y docker.io docker-compose-v2 jq
+snap install aws-cli --classic
+systemctl enable --now docker
+
+mkdir -p /opt/devassist/secrets
+cd /opt/devassist
+
+cat > compose.yml <<'COMPOSE'
+${compose_file}
+COMPOSE
+
+cat > deploy.sh <<'DEPLOY'
+${deploy_script}
+DEPLOY
+chmod 700 deploy.sh
+
+cat > settings.env <<SETTINGS
+AWS_REGION=${region}
+PARAMETER_PREFIX=${parameter_prefix}
+DB_HOST=${db_host}
+DB_SECRET_ARN=${db_secret_arn}
+REGISTRY=${registry}
+LOG_GROUP=${log_group}
+PUBLIC_API_URL=${api_url}
+WEB_URL=${web_url}
+SETTINGS
+
+# Start the app if a deploy already pushed an image (when the server is replaced).
+tag=$(aws ssm get-parameter --region ${region} --name ${parameter_prefix}/image-tag \
+  --query Parameter.Value --output text 2>/dev/null || true)
+if [ -n "$tag" ] && [ "$tag" != "None" ]; then
+  ./deploy.sh "$tag"
+fi

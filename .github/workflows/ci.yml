@@ -42,11 +42,13 @@ jobs:
       - name: Lint
         run: ruff check . && ruff format --check .
       - name: Type check
-        run: mypy app tests
+        run: mypy app tests evals/qa_cases.py evals/qa_eval.py
       - name: Migrations apply cleanly
         run: alembic upgrade head && alembic downgrade base && alembic upgrade head
-      - name: Tests
-        run: pytest -q
+      # Includes the search quality gate (tests/test_qa_retrieval.py: 50 questions about a
+      # pinned repo) and fails below the coverage set in pyproject.toml.
+      - name: Tests, search quality gate and coverage
+        run: pytest -q --cov --cov-report=term
 
   web:
     runs-on: ubuntu-latest
@@ -67,3 +69,36 @@ jobs:
         run: npx tsc --noEmit
       - name: Build
         run: npm run build
+
+  # The AWS setup in infra/: checked and planned on every change, never applied from CI.
+  # The plan runs with fake credentials (infra/ci_override.tf.txt), so it needs no AWS account.
+  infra:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.14.x"
+          terraform_wrapper: false
+      - name: Format
+        run: terraform fmt -check -recursive
+      - name: Validate
+        run: terraform init -backend=false -input=false && terraform validate
+      - name: Tests (mocked AWS)
+        run: terraform test
+      - name: Plan
+        run: |
+          cp ci_override.tf.txt ci_override.tf
+          terraform init -input=false -reconfigure
+          terraform plan -input=false -no-color -var-file=ci.tfvars | tee plan.txt
+          {
+            echo '### terraform plan'
+            echo '```'
+            grep -E '^(Plan:|  # )' plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Startup scripts
+        run: shellcheck deploy/deploy.sh

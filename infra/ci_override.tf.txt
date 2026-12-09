@@ -1,0 +1,14 @@
+# CI copies this to ci_override.tf before `terraform plan`. Terraform merges *_override.tf
+# files over the main ones: local state, and fake credentials. Every resource is new, so
+# the plan makes no AWS calls and creates nothing.
+terraform {
+  backend "local" {}
+}
+
+provider "aws" {
+  access_key                  = "AKIAFAKEFAKEFAKEFAKE"
+  secret_key                  = "not-a-real-key"
+  skip_credentials_validation = true
+  skip_requesting_account_id  = true
+  skip_metadata_api_check     = true
+}

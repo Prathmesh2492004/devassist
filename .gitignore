@@ -11,6 +11,8 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .coverage
+# Reports written by `python -m evals.qa_eval` runs (the scores go in the README)
+api/evals/results/
 
 # Node (web/ has its own .gitignore too)
 node_modules/
@@ -25,3 +27,7 @@ node_modules/
 Thumbs.db
 .vscode/
 .idea/
+terraform.tfvars
+infra/backend.hcl
+infra/ci_override.tf
+infra/plan.txt

@@ -15,7 +15,7 @@
 
 </div>
 
-> **Status:** ✅ Week 4 done: ask questions about an indexed repository with cited answers, and get an AI review of any pull request with comments on the exact lines, either from the web app or automatically on every push through a GitHub App. See the [roadmap](#roadmap).
+> **Status:** ✅ Weeks 1 to 7 done: cited answers about any indexed repository, AI reviews of pull requests (from the web app or automatically through a GitHub App), GitHub sign-in with per-user limits, a 50-question evaluation with a search quality gate in CI, and a complete AWS setup in Terraform that CI validates and plans (not applied, to keep the cost at zero). See the [roadmap](#roadmap).
 
 ## Features
 
@@ -52,8 +52,8 @@ Slow work (indexing repositories, reviewing pull requests) runs in background wo
 | **Data** | PostgreSQL 16 with pgvector, Redis 7 |
 | **Frontend** | Next.js 15 (App Router), TypeScript, Tailwind CSS |
 | **AI** | Local models via Ollama (Qwen2.5-Coder, Qwen3-Embedding) with optional Claude API or Voyage AI, tree-sitter parsing |
-| **DevOps** | Docker Compose, GitHub Actions, AWS with Terraform |
-| **Quality** | pytest, Ruff, mypy (strict), ESLint, Dependabot |
+| **DevOps** | Docker Compose, GitHub Actions, AWS (EC2, RDS, ALB, ECR, CloudWatch) with Terraform |
+| **Quality** | pytest with coverage gate, 50-question eval, Ruff, mypy (strict), ESLint, Terraform tests, Dependabot |
 
 ## Getting started
 
@@ -106,13 +106,15 @@ Every pull request runs these checks in [GitHub Actions](.github/workflows/ci.ym
 
 ```bash
 # API: lint, format, strict type check, tests
-cd api && ruff check . && ruff format --check . && mypy app tests && pytest
+cd api && ruff check . && ruff format --check . && mypy app tests && pytest --cov
 
 # Web: lint, type check, production build
 cd web && npm run lint && npx tsc --noEmit && npm run build
 ```
 
-Database tests run against real Postgres with pgvector (start it with `docker compose up -d db`). Each test runs in a transaction that is rolled back, and the test database is built by running every migration down and up, so broken migrations never reach `main`.
+Database tests run against real Postgres with pgvector (start it with `docker compose up -d db`). Each test runs in a transaction that is rolled back, and the test database is built by running every migration down and up, so broken migrations never reach `main`. CI fails if test coverage of `app/` drops below 85% (it is 93%).
+
+The `infra` job checks the Terraform: format, validate, a test against a mocked AWS provider and a full `terraform plan`. See [infra/README.md](infra/README.md).
 
 ## How indexing works
 
@@ -172,6 +174,17 @@ Switch with `EMBEDDING_PROVIDER=voyage` and `VOYAGE_API_KEY=...` in `.env`, then
 | Quality | Good for "where is X?" questions; sometimes cites the wrong lines | Better explanations and more reliable citations |
 
 Switch with `ANSWER_PROVIDER=anthropic` and `ANTHROPIC_API_KEY=...` in `.env`, then restart the API. Citations that don't match the retrieved code are struck through in the UI, so weaker answers are easy to spot.
+
+### Measuring answers
+
+[`api/evals/qa_cases.py`](api/evals/qa_cases.py) holds 50 questions about [pallets/click](https://github.com/pallets/click) at a pinned commit (8.5.1), each with the files that hold the answer and the facts a correct answer must contain, checked against the source. [`api/evals/qa_eval.py`](api/evals/qa_eval.py) scores two things:
+
+| Check | Result | How to run |
+|---|---|---|
+| **Search** finds a file with the answer in the top 8 results | **94%** (47 of 50), top 3: 84%, first: 54%, MRR 0.69 | `python -m evals.qa_eval retrieval` |
+| **Answers** contain every expected fact (`qwen2.5-coder:3b`) | **78%** (32 of the first 41 questions), median 43 s per answer on a 4 GB GPU | `python -m evals.qa_eval answers` |
+
+The search check runs in CI on every pull request ([`tests/test_qa_retrieval.py`](api/tests/test_qa_retrieval.py)) and fails below 90% found or an MRR of 0.65. It needs no model: the repository's chunks and the question vectors are stored, already embedded, in [`api/evals/data/`](api/evals/data/) (`python -m evals.qa_eval build` recreates them). The answer check needs Ollama and takes about 35 minutes, so it runs by hand; the last run was stopped after 41 questions. The misses are mostly questions whose answer sits in a file search ranked low (for example the exit code of `ClickException`), so better search is the next lever.
 
 ## How reviewing works
 
@@ -293,14 +306,14 @@ devassist/
 │   │   ├── models.py       SQLAlchemy models
 │   │   ├── worker.py       Celery app and tasks
 │   │   └── main.py         App factory
-│   ├── evals/              Test sets that measure review quality
+│   ├── evals/              Test sets that measure answer, search and review quality
 │   ├── migrations/         Alembic migrations
 │   └── tests/
 ├── web/                    Next.js frontend
 │   └── src/
 │       ├── app/            Pages (landing, dashboard, chat, reviews)
 │       └── components/
-├── infra/                  Terraform for AWS (Week 7)
+├── infra/                  Terraform for AWS, production Compose file, deploy script
 ├── docs/                   Screenshots and design notes
 ├── .github/                CI, Dependabot, issue and PR templates
 └── docker-compose.yml      Full local stack
@@ -312,9 +325,9 @@ devassist/
 - [x] **Week 2: Ingestion.** Clone repos, chunk code with tree-sitter, store embeddings in pgvector
 - [x] **Week 3: Retrieval.** Hybrid search, streamed answers with citations, saved conversations
 - [x] **Week 4: PR reviews.** ✅ Review any public PR with inline findings · ✅ Bug rules and checked model findings · ✅ GitHub App: reviews every push and comments on GitHub
-- [ ] **Week 5: Product.** GitHub sign-in, multiple repos, rate limiting, incremental re-indexing
-- [ ] **Week 6: Quality.** 50-question evaluation set, accuracy gate in CI, 80% test coverage
-- [ ] **Week 7: Deploy.** AWS with Terraform, HTTPS, CI/CD, monitoring
+- [x] **Week 5: Product.** GitHub sign-in, multiple repos, rate limiting, incremental re-indexing
+- [x] **Week 6: Quality.** 50-question evaluation set, search quality gate in CI, 93% test coverage
+- [x] **Week 7: Deploy.** AWS with Terraform (VPC, EC2, RDS, HTTPS, ECR, OIDC deploys, CloudWatch alarms), checked and planned in CI; not applied
 - [ ] **Week 8: Launch.** Metrics dashboard, demo video, real users
 
 ## Screenshots
