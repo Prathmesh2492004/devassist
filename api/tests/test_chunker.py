@@ -141,3 +141,17 @@ def test_chunking_many_files_in_one_process_is_stable() -> None:
     for _ in range(10):
         for f in files:
             chunk_file(f.path, f.language, f.text)
+
+
+def test_one_parser_chunks_many_files() -> None:
+    # tree-sitter 0.26 crashed the whole process (segfault) part-way through a run like this,
+    # so a bad version fails here rather than in the worker.
+    root = Path(__file__).resolve().parents[2]
+    files = [
+        f
+        for folder in ("api", "web/src")
+        for f in iter_source_files(root / folder, max_file_bytes=300_000, max_files=5_000)
+    ]
+    assert len(files) > 50
+    counts = [sum(len(chunk_file(f.path, f.language, f.text)) for f in files) for _ in range(3)]
+    assert counts[0] > 0 and counts == [counts[0]] * 3
