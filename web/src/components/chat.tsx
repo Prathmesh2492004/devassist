@@ -81,11 +81,14 @@ export function Chat({ repoId }: { repoId: number }) {
   }, [repoId]);
 
   useEffect(() => {
-    Promise.all([api.getRepo(repoId), refreshConversations()])
-      .then(([r]) => setRepo(r))
+    Promise.all([api.getRepo(repoId), api.listConversations(repoId)])
+      .then(([r, list]) => {
+        setRepo(r);
+        setConversations(list);
+      })
       .catch((err) => setLoadError(errorMessage(err)));
     return () => abortRef.current?.abort();
-  }, [repoId, refreshConversations]);
+  }, [repoId]);
 
   function reset(id: number | null, nextTurns: Turn[]) {
     abortRef.current?.abort();
