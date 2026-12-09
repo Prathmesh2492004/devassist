@@ -15,8 +15,9 @@ dependencies = [
     "httpx>=0.28",
     "anthropic>=2.4",
     "pgvector>=0.4",
-    # 0.26.0 crashes (access violation) when one parser handles many files in a row.
-    "tree-sitter>=0.25,<0.26",
+    # 0.26 crashes (access violation) when one parser handles many files in a row; 0.25 and
+    # 0.27 do not (tests/test_chunker.py::test_one_parser_chunks_many_files).
+    "tree-sitter>=0.25,!=0.26.*,<0.28",
     "tree-sitter-python>=0.23",
     "tree-sitter-javascript>=0.23",
     "tree-sitter-typescript>=0.23",
