@@ -1,0 +1,80 @@
+# Production stack on the app server. Postgres is RDS; everything else runs here.
+# Variables come from .deploy.env (written by deploy.sh); app settings from .env.
+
+x-logging: &logging
+  driver: awslogs
+  options:
+    awslogs-region: ${AWS_REGION}
+    awslogs-group: ${LOG_GROUP}
+    tag: "{{.Name}}"
+
+x-app: &app
+  image: ${REGISTRY}/devassist/api:${TAG}
+  env_file: .env
+  environment:
+    REDIS_URL: redis://redis:6379/0
+    OLLAMA_URL: http://ollama:11434
+  volumes:
+    - ./secrets:/app/.secrets
+  restart: unless-stopped
+  logging: *logging
+  depends_on:
+    redis:
+      condition: service_healthy
+    ollama-pull:
+      condition: service_completed_successfully
+
+services:
+  api:
+    <<: *app
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"
+    ports:
+      - "8000:8000"
+
+  worker:
+    <<: *app
+    command: celery -A app.worker worker --loglevel=info --concurrency=2
+
+  web:
+    image: ${REGISTRY}/devassist/web:${TAG}
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - "3000:3000"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  ollama:
+    image: ollama/ollama:0.40.6
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+      OLLAMA_MAX_LOADED_MODELS: "2"
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes:
+      - ollama-models:/root/.ollama
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      retries: 20
+
+  ollama-pull:
+    image: ollama/ollama:0.40.6
+    environment:
+      OLLAMA_HOST: ollama:11434
+    entrypoint: ["sh", "-c", "ollama pull qwen3-embedding:0.6b && ollama pull qwen2.5-coder:3b"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  ollama-models:

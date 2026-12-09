@@ -1,4 +1,4 @@
-# Development image. Production hosting for the frontend is Vercel (Week 7).
+# Development image. The production image is Dockerfile.prod.
 FROM node:22-alpine
 
 WORKDIR /app

@@ -1,0 +1,4 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+domain_name    = "devassist.example.com"
+hosted_zone_id = "Z0123456789ABCDEFGHIJ"
+alert_email    = "you@example.com"
