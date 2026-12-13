@@ -11,7 +11,9 @@
 ![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white)
 ![PostgreSQL + pgvector](https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?logo=postgresql&logoColor=white)
 
-<img src="docs/images/dashboard.jpg" alt="DevAssist dashboard showing the API and database online" width="800">
+<img src="docs/images/ask-with-citations.jpg" alt="A DevAssist answer about pallets/markupsafe with a citation chip; clicking it opens the cited lines of _speedups.c beside the answer" width="800">
+
+<sub>A question about <code>pallets/markupsafe</code>, answered by the local <code>qwen2.5-coder:3b</code> model in 23 s on a 4 GB GPU. Clicking the citation opens the exact lines.</sub>
 
 </div>
 
@@ -199,6 +201,8 @@ The search check runs in CI on every pull request ([`tests/test_qa_retrieval.py`
 5. **Check every finding.** A finding on a line the diff doesn't show is dropped, since it is usually invented and GitHub would reject it as a review comment. One finding per line (a rule beats the model), at most 3 per file, most severe first. Each finding says whether it came from a rule or from the AI.
 6. **Summarize.** A last call writes a short summary from the findings. The page polls while the review runs, then shows the diff with each finding under its line.
 
+<img src="docs/images/pr-review.jpg" alt="DevAssist review of devassist-playground pull request #1: a summary, 2 bugs, and a Ruff B006 mutable-default finding shown under its line in the diff" width="800">
+
 ### Measuring the reviewer
 
 [`api/evals/review_cases.py`](api/evals/review_cases.py) holds 15 small changes: 12 with one planted bug each and 3 clean ones. Run `docker compose exec worker python -m evals.review_eval` to score each approach. With `qwen2.5-coder:3b`:
@@ -332,6 +336,10 @@ devassist/
 - [ ] **Week 8: Launch.** ✅ Metrics page · Demo video · Real users
 
 ## Screenshots
+
+**Metrics** (last 90 days of local use, failed questions included):
+
+<img src="docs/images/metrics.jpg" alt="DevAssist metrics page: 14 questions, typical answer time 38 s, $0 cost, 94% search hit rate, 78% answers correct, 8 reviews with 6 findings" width="800">
 
 | Landing page | Dashboard |
 |---|---|
